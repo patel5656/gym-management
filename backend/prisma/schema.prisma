@@ -1,0 +1,1177 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+  GENERALTRAINER
+  PERSONALTRAINER
+  MEMBER
+  HOUSEKEEPING
+  RECEPTIONIST
+}
+
+// User model for authentication and role management
+model User {
+  id        Int      @id @default(autoincrement())
+  firstName String
+  lastName  String
+  email     String   @unique
+  password  String // Hashed password
+  role      Role     @default(MEMBER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  passwordResets PasswordReset[]
+}
+
+// PasswordReset model for forgot password functionality
+model PasswordReset {
+  id        Int      @id @default(autoincrement())
+  email     String
+  token     String   @unique // Reset token
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  userId    Int?
+  user      User?    @relation(fields: [userId], references: [id])
+}
+
+// Branch model for gym branches
+model Branch {
+  id          Int          @id @default(autoincrement())
+  name        String
+  code        String       @unique
+  address     String
+  managerName String
+  managerRole String       @default("Branch Manager")
+  phone       String?
+  email       String?
+  status      BranchStatus @default(Active)
+  hours       Json? // JSON object: { weekdays: { from: string, to: string }, saturday: { from: string, to: string }, sunday: { from: string, to: string } }
+  username    String       @unique
+  password    String // Hashed password
+  avatar      String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // Relations
+  staff                    Staff[]
+  members                  Member[]
+  revenues                 Revenue[]
+  attendances              Attendance[]
+  notifications            Notification[]
+  invoices                 Invoice[]
+  payments                 Payment[]
+  rooms                    Room[]
+  communicationGroups      CommunicationGroup[]
+  smsHistories             SmsHistory[]
+  emailHistories           EmailHistory[]
+  GroupClass               GroupClass[]
+  Booking                  Booking[]
+  StaffShift               StaffShift[]
+  StaffAttendance          StaffAttendance[]
+  HouseKeepingTask         HouseKeepingTask[]
+  HouseKeepingNotification HouseKeepingNotification[]
+  classSchedules           ClassSchedule[]
+  personalTrainerSessions  PersonalTrainerSession[]
+  personalTrainingBookings PersonalTrainingBooking[]
+
+  // Indexes for performance
+  @@index([code])
+  @@index([username])
+  @@index([status])
+}
+
+enum BranchStatus {
+  Active
+  Inactive
+  Maintenance
+}
+
+enum ShiftStatus {
+  Pending
+  Confirmed
+}
+
+enum SwapStatus {
+  Pending
+  Approved
+  Rejected
+}
+
+enum TaskCategory {
+  cleaning
+  maintenance
+}
+
+enum NotificationPriority {
+  normal
+  high
+  critical
+}
+
+// Staff model (expanded for comprehensive staff management)
+model Staff {
+  id                      Int       @id @default(autoincrement())
+  staff_id                String    @unique
+  first_name              String
+  last_name               String
+  gender                  String? // 'Male', 'Female', 'Other'
+  dob                     DateTime?
+  email                   String    @unique
+  phone                   String?
+  profile_photo           String?
+  status                  String    @default("Active") // 'Active', 'Inactive'
+  role_id                 String // 'Admin', 'Manager', 'Trainer', 'Receptionist', 'Housekeeping'
+  branch_id               Int?
+  branch                  Branch?   @relation(fields: [branch_id], references: [id])
+  join_date               DateTime?
+  exit_date               DateTime?
+  salary_type             String? // 'Fixed', 'Hourly'
+  hourly_rate             Float?
+  fixed_salary            Float?
+  commission_rate_percent Float?
+  login_enabled           Boolean   @default(false)
+  username                String?   @unique
+  password                String? // Hashed password
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  // Relations
+  bookings                Booking[] // For PT sessions where staff is the trainer
+  groupClasses            GroupClass[] // For group classes where staff is the trainer
+  messages                Message[] // Messages sent by trainer
+  shifts                  StaffShift[]
+  attendances             StaffAttendance[]
+  requestedSwaps          ShiftSwapRequest[]       @relation("SwapRequester") // Swap requests made by this staff
+  receivedSwaps           ShiftSwapRequest[]       @relation("SwapTarget") // Swap requests received by this staff
+  notifications           StaffNotification[]
+  HouseKeepingTask        HouseKeepingTask[]
+  classSchedules          ClassSchedule[]
+  personalTrainerSessions PersonalTrainerSession[]
+
+  // Indexes
+  @@index([branch_id])
+  @@index([status])
+  @@index([role_id])
+  @@index([email])
+  @@index([username])
+}
+
+// Member model (expanded for comprehensive member management)
+model Member {
+  id               Int             @id @default(autoincrement())
+  memberId         String          @unique // member_id from frontend
+  firstName        String // first_name
+  lastName         String // last_name
+  gender           String? // 'Male', 'Female', 'Other'
+  dateOfBirth      DateTime? // dob
+  email            String          @unique
+  phone            String?
+  address          String? // address_street
+  city             String? // address_city
+  state            String? // address_state
+  zipCode          String? // address_zip
+  status           String          @default("Active") // 'Active', 'Inactive'
+  membershipStatus String          @default("Active") // 'Active', 'Inactive', 'Expired'
+  type             String          @default("Member") // 'Member', 'Walk-in', etc.
+  joiningDate      DateTime? // joining_date
+  expireDate       DateTime? // expire_date
+  photo            String?
+  profilePicture   String? // profile_picture
+  branchId         Int?
+  branch           Branch?         @relation(fields: [branchId], references: [id])
+  planId           String?
+  plan             MembershipPlan? @relation(fields: [planId], references: [id])
+
+  // Physical Information
+  weight Float?
+  height Float?
+  chest  Float?
+  waist  Float?
+  thigh  Float?
+  arms   Float?
+  fat    Float?
+
+  // Login Information
+  username String? @unique
+  password String? // Hashed password
+
+  // Additional fields from frontend components
+  interestedIn  String? // 'Personal Training', 'Group Classes', 'Both'
+  preferredTime DateTime?
+  notes         String?
+  registeredAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  attendances             Attendance[]
+  invoices                Invoice[]
+  ptPurchases             PersonalTrainingPurchase[]
+  groupClassPurchases     GroupClassPurchase[]
+  classParticipants       ClassParticipant[]
+  messages                Message[] // Messages received by member
+  communicationGroups     CommunicationGroupMember[]
+  smsHistories            SmsHistory[]
+  emailHistories          EmailHistory[]
+  Booking                 Booking[]
+  feedbacks               Feedback[]
+  personalTrainerSessions PersonalTrainerSession[]
+  membershipPayments      MembershipPayment[]
+
+  // Indexes
+  @@index([branchId])
+  @@index([planId])
+  @@index([status])
+  @@index([membershipStatus])
+  @@index([email])
+  @@index([username])
+}
+
+// Feature model for membership plan features
+model Feature {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  plans MembershipPlanFeature[]
+
+  // Indexes
+  @@index([name])
+}
+
+// MembershipPlan model for gym membership plans
+model MembershipPlan {
+  id               String     @id @default(cuid())
+  plan_name        String
+  plan_description String?
+  duration_days    Int
+  price_cents      Int
+  currency         String     @default("INR")
+  status           PlanStatus @default(ACTIVE)
+  imageUrl         String?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  // Relations
+  features           MembershipPlanFeature[]
+  members            Member[]
+  membershipPayments MembershipPayment[]
+
+  // Indexes
+  @@index([plan_name])
+  @@index([status])
+}
+
+enum PlanStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PaymentStatus {
+  Pending
+  Completed
+  Paid
+  Unpaid
+  Refunded
+}
+
+enum AttendanceMode {
+  QR
+  Manual
+}
+
+enum AttendanceStatus {
+  Present
+  Late
+  Absent
+  No_Show
+}
+
+// Junction table for many-to-many relationship between MembershipPlan and Feature
+model MembershipPlanFeature {
+  id               String @id @default(cuid())
+  membershipPlanId String
+  featureId        String
+
+  // Relations
+  membershipPlan MembershipPlan @relation(fields: [membershipPlanId], references: [id], onDelete: Cascade)
+  feature        Feature        @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  // Unique constraint to prevent duplicate associations
+  @@unique([membershipPlanId, featureId])
+}
+
+// Revenue model for tracking branch revenue and targets
+model Revenue {
+  id        Int      @id @default(autoincrement())
+  branchId  Int
+  branch    Branch   @relation(fields: [branchId], references: [id])
+  date      DateTime
+  revenue   Decimal  @db.Decimal(10, 2)
+  target    Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Indexes
+  @@index([branchId])
+  @@index([date])
+}
+
+// Attendance model for member check-ins
+model Attendance {
+  id                         Int                       @id @default(autoincrement())
+  attendanceId               Int?                      @unique // attendance_id from frontend
+  classScheduleId            String? // class_schedule_id from frontend (for group classes)
+  memberId                   Int
+  member                     Member                    @relation(fields: [memberId], references: [id])
+  branchId                   Int
+  branch                     Branch                    @relation(fields: [branchId], references: [id])
+  checkInTime                DateTime // checkin_time
+  checkOutTime               DateTime? // checkout_time
+  mode                       AttendanceMode            @default(QR) // 'QR', 'Manual'
+  deviceInfo                 String? // Device information like 'iPhone 14 Pro', 'Admin Dashboard'
+  status                     AttendanceStatus          @default(Present) // 'Present', 'Late', 'Absent', 'No-show'
+  classType                  String? // class_type from frontend ('Group Class', 'PT')
+  nonce                      String? // For QR check-in
+  issuedAt                   DateTime? // QR issued timestamp
+  expiresAt                  DateTime? // QR expiration timestamp
+  purpose                    String?                   @default("gym_checkin") // Purpose of attendance (e.g., 'gym_checkin')
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+  GroupClassPurchase         GroupClassPurchase?       @relation(fields: [groupClassPurchaseId], references: [id])
+  groupClassPurchaseId       Int?
+  PersonalTrainingPurchase   PersonalTrainingPurchase? @relation(fields: [personalTrainingPurchaseId], references: [id])
+  personalTrainingPurchaseId Int?
+
+  // Indexes
+  @@index([memberId])
+  @@index([branchId])
+  @@index([checkInTime])
+  @@index([mode])
+  @@index([status])
+}
+
+// Notification model for alerts and tasks
+model Notification {
+  id        Int      @id @default(autoincrement())
+  type      String // 'danger', 'success', 'warning', 'info'
+  text      String
+  branchId  Int?
+  branch    Branch?  @relation(fields: [branchId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Indexes
+  @@index([branchId])
+  @@index([type])
+}
+
+// Invoice model for billing and payments
+model Invoice {
+  id            String    @id @default(cuid())
+  invoiceId     String    @unique // e.g., "INV-1001"
+  date          DateTime
+  dueDate       DateTime?
+  branchId      Int?
+  branch        Branch?   @relation(fields: [branchId], references: [id])
+  memberId      Int?
+  member        Member?   @relation(fields: [memberId], references: [id])
+  customerName  String
+  customerEmail String?
+  customerPhone String?
+  status        String    @default("Unpaid") // 'Unpaid', 'Paid', 'Partially Paid', 'Void'
+  subtotal      Decimal   @db.Decimal(10, 2)
+  tax           Decimal   @default(0) @db.Decimal(10, 2)
+  discount      Decimal   @default(0) @db.Decimal(10, 2)
+  total         Decimal   @db.Decimal(10, 2)
+  notes         String?
+  paymentLink   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  payments Payment[]
+
+  // Indexes
+  @@index([branchId])
+  @@index([memberId])
+  @@index([status])
+  @@index([date])
+  @@index([dueDate])
+}
+
+// Payment model for tracking payments against invoices
+model Payment {
+  id        String   @id @default(cuid())
+  paymentId String   @unique // Razorpay payment ID
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id])
+  amount    Decimal  @db.Decimal(10, 2)
+  method    String // 'UPI', 'Card', 'Netbanking', 'Wallet', 'Cash'
+  status    String   @default("captured") // 'captured', 'refunded', 'failed'
+  fee       Decimal  @default(0) @db.Decimal(10, 2)
+  date      DateTime
+  branchId  Int?
+  branch    Branch?  @relation(fields: [branchId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  refunds Refund[]
+
+  // Indexes
+  @@index([invoiceId])
+  @@index([branchId])
+  @@index([status])
+  @@index([date])
+}
+
+// Refund model for tracking refunds
+model Refund {
+  id        String   @id @default(cuid())
+  refundId  String   @unique // Razorpay refund ID
+  paymentId String
+  payment   Payment  @relation(fields: [paymentId], references: [id])
+  amount    Decimal  @db.Decimal(10, 2)
+  reason    String
+  date      DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Indexes
+  @@index([paymentId])
+  @@index([date])
+}
+
+// Payout model for tracking bank transfers
+model Payout {
+  id        String   @id @default(cuid())
+  payoutId  String   @unique // Razorpay payout ID
+  utr       String   @unique // Bank UTR
+  amount    Decimal  @db.Decimal(10, 2)
+  status    String   @default("processed") // 'processed', 'queued', 'failed'
+  date      DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Indexes
+  @@index([status])
+  @@index([date])
+}
+
+// GroupClassPlan model for group class packages
+model GroupClassPlan {
+  id           Int      @id @default(autoincrement())
+  name         String // 'Starter Pack', 'Pro Pack', 'Unlimited', etc.
+  sessions     Int // Number of sessions included
+  validityDays Int // Validity period in days
+  price        Decimal  @db.Decimal(10, 2) // Price in INR
+  currency     String   @default("INR")
+  status       String   @default("active") // 'active', 'inactive'
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  purchases GroupClassPurchase[]
+
+  // Indexes
+  @@index([status])
+}
+
+// PersonalTrainingPlan model for personal training packages
+model PersonalTrainingPlan {
+  id           Int      @id @default(autoincrement())
+  name         String // 'Basic 1:1 Training', 'Advanced 1:1 Training', 'Elite 1:1 Training'
+  sessions     Int // Number of sessions included
+  validityDays Int // Validity period in days
+  price        Decimal  @db.Decimal(10, 2) // Price in INR
+  currency     String   @default("INR")
+  status       String   @default("active") // 'active', 'inactive'
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  purchases PersonalTrainingPurchase[]
+
+  // Indexes
+  @@index([status])
+}
+
+// GroupClassPurchase model for member purchases of group class plans
+model GroupClassPurchase {
+  id                Int            @id @default(autoincrement())
+  memberId          Int
+  member            Member         @relation(fields: [memberId], references: [id])
+  planId            Int
+  plan              GroupClassPlan @relation(fields: [planId], references: [id])
+  purchaseDate      DateTime
+  expiryDate        DateTime
+  sessionsBooked    Int            @default(0) // Sessions completed
+  sessionsRemaining Int // Sessions left to use
+  totalSessions     Int // Total sessions in plan
+  status            String         @default("pending") // 'pending', 'approved', 'rejected', 'active', 'expired', 'completed'
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  // Relations
+  attendances Attendance[] // Group class attendances
+
+  // Indexes
+  @@index([memberId])
+  @@index([planId])
+  @@index([status])
+  @@index([expiryDate])
+}
+
+// PersonalTrainingPurchase model for member purchases of PT plans
+model PersonalTrainingPurchase {
+  id                Int                  @id @default(autoincrement())
+  memberId          Int
+  member            Member               @relation(fields: [memberId], references: [id])
+  planId            Int
+  plan              PersonalTrainingPlan @relation(fields: [planId], references: [id])
+  purchaseDate      DateTime
+  expiryDate        DateTime
+  sessionsBooked    Int                  @default(0) // Sessions completed
+  sessionsRemaining Int // Sessions left to use
+  totalSessions     Int // Total sessions in plan
+  status            String               @default("pending") // 'pending', 'approved', 'rejected', 'active', 'expired', 'completed'
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  // Relations
+  attendances Attendance[] // PT session attendances
+
+  // Indexes
+  @@index([memberId])
+  @@index([planId])
+  @@index([status])
+  @@index([expiryDate])
+}
+
+// GroupClass model for group class schedules
+model GroupClass {
+  id              Int         @id @default(autoincrement())
+  classScheduleId String? // class_schedule_id from frontend
+  name            String // 'Morning Yoga', 'HIIT Workout', 'Zumba Dance', etc.
+  trainerId       Int? // Foreign key to Staff.id (trainer)
+  trainer         Staff?      @relation(fields: [trainerId], references: [id])
+  date            DateTime // Class date
+  startTime       String // '07:00', '18:00', etc.
+  endTime         String // '08:00', '19:00', etc.
+  duration        Int // Duration in minutes
+  roomId          Int? // Foreign key to Room
+  room            Room?       @relation(fields: [roomId], references: [id])
+  maxCapacity     Int // Maximum number of participants
+  bookedSeats     Int         @default(0) // booked_seats from frontend
+  price           Decimal     @default(0) @db.Decimal(10, 2) // price from frontend
+  description     String? // Class description
+  status          ClassStatus @default(Upcoming) // 'Upcoming', 'Completed', 'Cancelled'
+  branchId        Int?
+  branch          Branch?     @relation(fields: [branchId], references: [id])
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Relations
+  participants ClassParticipant[]
+  bookings     Booking[]
+  reports      ClassReport[]
+
+  // Indexes
+  @@index([branchId])
+  @@index([trainerId])
+  @@index([date])
+  @@index([status])
+  @@index([name])
+}
+
+// Booking model for group class and PT session bookings
+model Booking {
+  id            Int           @id @default(autoincrement())
+  sessionId     String?       @unique // session_id from frontend
+  memberId      Int
+  member        Member        @relation(fields: [memberId], references: [id])
+  type          BookingType // 'group' or 'pt'
+  groupClassId  Int? // For group classes
+  groupClass    GroupClass?   @relation(fields: [groupClassId], references: [id])
+  trainerId     Int? // For PT sessions
+  trainer       Staff?        @relation(fields: [trainerId], references: [id])
+  sessionDate   DateTime // session_date from frontend
+  startTime     String // '07:00', '17:00', etc.
+  endTime       String // '08:00', '18:00', etc.
+  sessionPrice  Decimal       @default(0) @db.Decimal(10, 2) // session_price from frontend
+  bookingStatus BookingStatus @default(Booked) // 'Booked', 'Completed', 'Canceled'
+  paymentStatus PaymentStatus @default(Pending) // 'Pending', 'Paid', 'Refunded'
+  notes         String?
+  branchId      Int?
+  branch        Branch?       @relation(fields: [branchId], references: [id])
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Indexes
+  @@index([memberId])
+  @@index([groupClassId])
+  @@index([trainerId])
+  @@index([branchId])
+  @@index([sessionDate])
+  @@index([bookingStatus])
+  @@index([paymentStatus])
+}
+
+enum BookingType {
+  group
+  pt
+}
+
+enum BookingStatus {
+  Booked
+  Completed
+  Canceled
+  Confirmed
+  Cancelled
+}
+
+enum ClassStatus {
+  Upcoming
+  Completed
+  Cancelled
+}
+
+enum ClassScheduleStatus {
+  Active
+  Inactive
+}
+
+enum ScheduleDay {
+  Monday
+  Tuesday
+  Wednesday
+  Thursday
+  Friday
+  Saturday
+  Sunday
+}
+
+enum SessionStatus {
+  Upcoming
+  Completed
+  Cancelled
+}
+
+enum SessionType {
+  Personal_Training
+  HIIT_Class
+  Yoga_Class
+  Strength_Training
+  Flexibility_Training
+}
+
+enum SessionLocation {
+  Gym_Floor
+  Studio_A
+  Studio_B
+  Studio_C
+}
+
+// ClassParticipant model for many-to-many relationship between GroupClass and Member with attendance
+model ClassParticipant {
+  id           Int        @id @default(autoincrement())
+  groupClassId Int
+  groupClass   GroupClass @relation(fields: [groupClassId], references: [id], onDelete: Cascade)
+  memberId     Int
+  member       Member     @relation(fields: [memberId], references: [id])
+  attended     Boolean    @default(false) // Attendance status
+  registeredAt DateTime   @default(now()) // When they registered
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // Unique constraint to prevent duplicate registrations
+  @@unique([groupClassId, memberId])
+  // Indexes
+  @@index([groupClassId])
+  @@index([memberId])
+  @@index([attended])
+}
+
+// Message model for trainer-member messaging
+model Message {
+  id        Int           @id @default(autoincrement())
+  memberId  Int
+  member    Member        @relation(fields: [memberId], references: [id])
+  trainerId Int
+  trainer   Staff         @relation(fields: [trainerId], references: [id])
+  text      String
+  timestamp DateTime      @default(now())
+  sender    MessageSender // 'member' or 'trainer'
+  read      Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  // Indexes
+  @@index([memberId])
+  @@index([trainerId])
+  @@index([timestamp])
+  @@index([sender])
+  @@index([read])
+}
+
+enum MessageSender {
+  member
+  trainer
+}
+
+// Room model for gym class locations
+model Room {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String?
+  capacity    Int?
+  branchId    Int?
+  branch      Branch?  @relation(fields: [branchId], references: [id])
+  status      String   @default("active") // 'active', 'inactive', 'maintenance'
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  groupClasses GroupClass[]
+
+  // Indexes
+  @@index([branchId])
+  @@index([status])
+}
+
+// SMS Template model for communication templates
+model SmsTemplate {
+  id        Int      @id @default(autoincrement())
+  name      String
+  content   String
+  variables String? // JSON string of available variables like {"name": "Member name", "date": "Due date"}
+  status    String   @default("active") // 'active', 'inactive'
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Indexes
+  @@index([status])
+}
+
+// Email Template model for communication templates
+model EmailTemplate {
+  id        Int      @id @default(autoincrement())
+  name      String
+  subject   String
+  content   String // HTML content
+  variables String? // JSON string of available variables
+  status    String   @default("active") // 'active', 'inactive'
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Indexes
+  @@index([status])
+}
+
+// Communication Group model for bulk messaging groups
+model CommunicationGroup {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  type        String   @default("manual") // 'manual', 'auto' (based on membership status, etc.)
+  criteria    String? // JSON criteria for auto groups
+  branchId    Int?
+  branch      Branch?  @relation(fields: [branchId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  members CommunicationGroupMember[]
+
+  // Indexes
+  @@index([branchId])
+  @@index([type])
+}
+
+// Junction table for CommunicationGroup and Member many-to-many relationship
+model CommunicationGroupMember {
+  id                   Int                @id @default(autoincrement())
+  communicationGroupId Int
+  communicationGroup   CommunicationGroup @relation(fields: [communicationGroupId], references: [id], onDelete: Cascade)
+  memberId             Int
+  member               Member             @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  addedAt              DateTime           @default(now())
+
+  // Unique constraint to prevent duplicate memberships
+  @@unique([communicationGroupId, memberId])
+  // Indexes
+  @@index([communicationGroupId])
+  @@index([memberId])
+}
+
+// SMS History model for tracking sent SMS messages
+model SmsHistory {
+  id          Int       @id @default(autoincrement())
+  memberId    Int?
+  member      Member?   @relation(fields: [memberId], references: [id])
+  phone       String
+  message     String
+  status      String    @default("sent") // 'sent', 'delivered', 'failed'
+  provider    String? // SMS provider used
+  messageId   String? // Provider's message ID
+  cost        Decimal   @default(0) @db.Decimal(5, 2)
+  error       String?
+  sentAt      DateTime  @default(now())
+  deliveredAt DateTime?
+  branchId    Int?
+  branch      Branch?   @relation(fields: [branchId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Indexes
+  @@index([memberId])
+  @@index([branchId])
+  @@index([status])
+  @@index([sentAt])
+}
+
+// Email History model for tracking sent emails
+model EmailHistory {
+  id          Int       @id @default(autoincrement())
+  memberId    Int?
+  member      Member?   @relation(fields: [memberId], references: [id])
+  email       String
+  subject     String
+  content     String // HTML content
+  status      String    @default("sent") // 'sent', 'delivered', 'opened', 'clicked', 'bounced', 'complained'
+  provider    String? // Email provider used
+  messageId   String? // Provider's message ID
+  attachments String? // JSON array of attachment filenames
+  openedAt    DateTime?
+  clickedAt   DateTime?
+  error       String?
+  sentAt      DateTime  @default(now())
+  branchId    Int?
+  branch      Branch?   @relation(fields: [branchId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Indexes
+  @@index([memberId])
+  @@index([branchId])
+  @@index([status])
+  @@index([sentAt])
+}
+
+// StaffShift model for staff shift scheduling and management
+model StaffShift {
+  id        Int         @id @default(autoincrement())
+  staffId   Int
+  staff     Staff       @relation(fields: [staffId], references: [id])
+  date      DateTime // Shift date
+  startTime String // '09:00', '14:00', etc.
+  endTime   String // '17:00', '22:00', etc.
+  location  String // Shift location (e.g., 'Main Branch', 'North Branch')
+  role      String // Role during shift (e.g., 'Staff', 'Supervisor', 'Manager')
+  confirmed Boolean     @default(false) // Whether staff has confirmed availability
+  type      String // 'Morning', 'Evening', 'Night', 'Custom'
+  branchId  Int?
+  branch    Branch?     @relation(fields: [branchId], references: [id])
+  status    ShiftStatus @default(Pending) // 'Pending', 'Confirmed'
+  notes     String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  // Relations
+  swapRequests ShiftSwapRequest[] // Swap requests for this shift
+
+  // Indexes
+  @@index([staffId])
+  @@index([branchId])
+  @@index([date])
+  @@index([status])
+  @@index([confirmed])
+}
+
+// StaffAttendance model for staff attendance tracking
+model StaffAttendance {
+  id           Int            @id @default(autoincrement())
+  staffId      Int
+  staff        Staff          @relation(fields: [staffId], references: [id])
+  date         DateTime // Attendance date
+  status       String // 'Present', 'Late', 'Absent', 'On Leave'
+  checkInTime  DateTime?
+  checkOutTime DateTime?
+  mode         AttendanceMode @default(QR) // 'QR', 'Manual'
+  deviceInfo   String? // Device information like 'iPhone 14 Pro', 'Admin Dashboard'
+  nonce        String? // For QR check-in
+  issuedAt     DateTime? // QR issued timestamp
+  expiresAt    DateTime? // QR expiration timestamp
+  purpose      String? // Purpose like 'gym_checkin'
+  branchId     Int?
+  branch       Branch?        @relation(fields: [branchId], references: [id])
+  notes        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  // Indexes
+  @@index([staffId])
+  @@index([branchId])
+  @@index([date])
+  @@index([status])
+  @@index([mode])
+}
+
+// ShiftSwapRequest model for staff shift swap requests
+model ShiftSwapRequest {
+  id          Int        @id @default(autoincrement())
+  shiftId     Int // The shift being requested for swap
+  shift       StaffShift @relation(fields: [shiftId], references: [id])
+  requesterId Int // Staff requesting the swap
+  requester   Staff      @relation("SwapRequester", fields: [requesterId], references: [id])
+  targetId    Int // Staff being asked to swap with
+  target      Staff      @relation("SwapTarget", fields: [targetId], references: [id])
+  reason      String? // Reason for the swap request
+  status      SwapStatus @default(Pending) // 'Pending', 'Approved', 'Rejected'
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // Unique constraint to prevent duplicate swap requests for the same shift
+  @@unique([shiftId, requesterId, targetId])
+  // Indexes
+  @@index([shiftId])
+  @@index([requesterId])
+  @@index([targetId])
+  @@index([status])
+}
+
+// StaffNotification model for staff-specific notifications
+model StaffNotification {
+  id        Int      @id @default(autoincrement())
+  staffId   Int
+  staff     Staff    @relation(fields: [staffId], references: [id])
+  type      String // 'shift_reminder', 'swap_approved', 'shift_confirmed', 'swap_requested', 'swap_rejected'
+  title     String // Notification title
+  message   String // Notification message
+  read      Boolean  @default(false) // Whether the notification has been read
+  data      Json? // Additional data (e.g., shift details, request details)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Indexes
+  @@index([staffId])
+  @@index([type])
+  @@index([read])
+  @@index([createdAt])
+}
+
+// HouseKeepingTask model for housekeeping tasks
+model HouseKeepingTask {
+  id            Int          @id @default(autoincrement())
+  category      TaskCategory // 'cleaning', 'maintenance'
+  title         String
+  description   String?
+  completed     Boolean      @default(false)
+  branchId      Int?
+  branch        Branch?      @relation(fields: [branchId], references: [id])
+  assignedTo    Int? // Staff ID
+  assignedStaff Staff?       @relation(fields: [assignedTo], references: [id])
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  // Indexes
+  @@index([branchId])
+  @@index([assignedTo])
+  @@index([completed])
+  @@index([category])
+}
+
+// HouseKeepingNotification model for housekeeping alerts
+model HouseKeepingNotification {
+  id        Int                  @id @default(autoincrement())
+  type      String // 'cleaning-request', 'urgent-alert'
+  title     String
+  message   String
+  timestamp DateTime             @default(now())
+  read      Boolean              @default(false)
+  priority  NotificationPriority @default(normal) // 'normal', 'high', 'critical'
+  branchId  Int?
+  branch    Branch?              @relation(fields: [branchId], references: [id])
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  // Indexes
+  @@index([branchId])
+  @@index([type])
+  @@index([read])
+  @@index([priority])
+  @@index([timestamp])
+}
+
+// ClassReport model for storing class performance reports
+model ClassReport {
+  id              Int        @id @default(autoincrement())
+  classId         Int // Reference to GroupClass.id
+  groupClass      GroupClass @relation(fields: [classId], references: [id])
+  date            DateTime // Report date
+  totalStudents   Int // Total enrolled students
+  presentStudents Int // Students who attended
+  avgRating       Float? // Average rating (1-5 scale)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  // Indexes
+  @@index([classId])
+  @@index([date])
+}
+
+// Group model for gym groups (e.g., Aerobics, Body Building)
+model Group {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  totalMembers Int      @default(0) // Number of members in the group
+  photo        String? // URL or path to group photo
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Indexes
+  @@index([name])
+}
+
+// Feedback model for member feedback and suggestions
+model Feedback {
+  id        Int      @id @default(autoincrement())
+  memberId  Int // Reference to Member.id
+  member    Member   @relation(fields: [memberId], references: [id])
+  date      DateTime // Feedback date
+  type      String // 'Feedback', 'Suggestion', 'Complaint'
+  subject   String // Feedback subject
+  message   String // Feedback message
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Indexes
+  @@index([memberId])
+  @@index([date])
+  @@index([type])
+}
+
+// ClassSchedule model for gym class schedules
+model ClassSchedule {
+  class_id     String              @id @default(cuid()) // Matches frontend id as string (e.g., "CLASS001")
+  class_name   String // Matches frontend class_name
+  trainer_id   Int? // Foreign key to Staff.id, matches frontend trainer logic (trainer_name derived via relation)
+  trainer      Staff?              @relation(fields: [trainer_id], references: [id])
+  date         DateTime // Matches frontend date
+  time         String // Matches frontend time (e.g., "10:00 - 11:00")
+  schedule_day ScheduleDay // Matches frontend schedule_day
+  total_sheets Int // Matches frontend total_sheets
+  status       ClassScheduleStatus @default(Active) // Matches frontend status ('Active', 'Inactive')
+  branch_id    Int? // Additional for multi-branch support, not in frontend but aligned
+  branch       Branch?             @relation(fields: [branch_id], references: [id])
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  // Relations
+  // Add relations if needed, e.g., to bookings or participants
+
+  // Indexes
+  @@index([branch_id])
+  @@index([trainer_id])
+  @@index([date])
+  @@index([status])
+  @@index([schedule_day])
+}
+
+// PersonalTrainerSession model for personal trainer session bookings
+model PersonalTrainerSession {
+  id          Int             @id @default(autoincrement())
+  sessionId   String?         @unique // session_id from frontend
+  trainerId   Int // Foreign key to Staff.id
+  trainer     Staff           @relation(fields: [trainerId], references: [id])
+  trainerName String // trainer_name
+  memberId    Int // Foreign key to Member.id
+  member      Member          @relation(fields: [memberId], references: [id])
+  memberName  String // member_name
+  date        DateTime // Session date
+  time        String // e.g., "10:00 AM"
+  duration    Int             @default(60) // Duration in minutes
+  status      SessionStatus   @default(Upcoming) // 'Upcoming', 'Completed', 'Cancelled'
+  type        SessionType     @default(Personal_Training) // Session type
+  notes       String? // Session notes
+  location    SessionLocation @default(Gym_Floor) // Session location
+  branchId    Int?
+  branch      Branch?         @relation(fields: [branchId], references: [id])
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  // Relations
+  // Add relations if needed, e.g., to attendances or reports
+
+  // Indexes
+  @@index([trainerId])
+  @@index([memberId])
+  @@index([branchId])
+  @@index([date])
+  @@index([status])
+  @@index([type])
+}
+
+// PersonalTrainingBooking model for personal training bookings in member dashboard
+model PersonalTrainingBooking {
+  id            Int           @id @default(autoincrement())
+  username      String // username from frontend
+  trainer       String // trainer name
+  type          String? // training type (e.g., "Strength Training", "Cardio & HIIT")
+  date          String? // booking date (YYYY-MM-DD format)
+  time          String? // booking time (e.g., "10:00 - 11:00")
+  price         String? // price (e.g., "$50")
+  paymentStatus PaymentStatus @default(Paid) // 'Paid', 'Unpaid', 'Pending'
+  bookingStatus BookingStatus @default(Booked) // 'Booked', 'Confirmed', 'Cancelled'
+  branchId      Int?
+  branch        Branch?       @relation(fields: [branchId], references: [id])
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Relations
+  // Add relations if needed, e.g., to member or staff
+
+  // Indexes
+  @@index([branchId])
+  @@index([username])
+  @@index([paymentStatus])
+  @@index([bookingStatus])
+}
+
+// MembershipPayment model for tracking membership payments
+model MembershipPayment {
+  id            Int            @id @default(autoincrement())
+  memberId      Int
+  member        Member         @relation(fields: [memberId], references: [id])
+  planId        String
+  plan          MembershipPlan @relation(fields: [planId], references: [id])
+  amount        String // Total amount as string (e.g., "500")
+  paidAmount    String // Paid amount as string (e.g., "300")
+  dueAmount     String // Due amount as string (e.g., "200")
+  startDate     DateTime // Membership start date
+  endDate       DateTime // Membership end date
+  paymentStatus PaymentStatus  @default(Pending) // 'Pending', 'Completed'
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  // Indexes
+  @@index([memberId])
+  @@index([planId])
+  @@index([paymentStatus])
+  @@index([startDate])
+  @@index([endDate])
+}
